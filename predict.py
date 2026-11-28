@@ -10,6 +10,8 @@ column_names = table.select_dtypes(include="string").columns.to_list()
 for column_name in column_names:
     table[column_name] = table[column_name].astype("category")
     test[column_name] = test[column_name].astype(table[column_name].dtype)
+for column_name in test.select_dtypes(include="object").columns:
+    test[column_name] = test[column_name].astype("float64")
 column_names = table.select_dtypes(include="object").columns.to_list()
 for column_name in column_names:
     table[column_name] = table[column_name].astype("float64")
