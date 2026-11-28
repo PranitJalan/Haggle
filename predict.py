@@ -29,6 +29,8 @@ model = XGBRegressor(
 )
 model.fit(X=table, y=answers)
 answer = model.predict(X=test)
+answer = numpy.expm1(answer)
+answer = numpy.clip(answer, 0.1, 140.7)
 prediction = pb.DataFrame({
     "project_id": project_ids,
     "hours_spent" : answer
