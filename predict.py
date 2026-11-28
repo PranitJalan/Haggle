@@ -1,35 +1,35 @@
 # %%
 import pandas as pb
 import numpy
-from xgboost import XGBRegressor
+from catboost import CatBoostRegressor
+
 table = pb.read_csv("train.csv")
 test = pb.read_csv("test.csv")
 
+# %%
+answers = numpy.log1p(table["hours_spent"])
 project_ids = test["project_id"]
+
+table = table.drop(columns=["hours_spent", "hours_bucket", "log_hours", "project_id"])
 test = test.drop(columns="project_id")
 
-answers = numpy.log1p(table["hours_spent"])
-table = table.drop(columns=["hours_spent", "hours_bucket", "log_hours", "project_id"])
 column_names = table.select_dtypes(include="string").columns.to_list()
-for column_name in column_names:
-    table[column_name] = table[column_name].astype("category")
-    test[column_name] = test[column_name].astype(table[column_name].dtype)
-for column_name in test.select_dtypes(include="object").columns:
-    test[column_name] = test[column_name].astype("float64")
-column_names = table.select_dtypes(include="object").columns.to_list()
-for column_name in column_names:
+
+for column_name in table.select_dtypes(include=["object", "bool"], exclude="str"):
     table[column_name] = table[column_name].astype("float64")
     test[column_name] = test[column_name].astype("float64")
+for column_name in column_names:
+    table[column_name] = table[column_name].fillna("Missing").astype("object")
+    test[column_name] = test[column_name].fillna("Missing").astype("object")
 
 
-model = XGBRegressor(
-    enable_categorical=True,
-    tree_method="hist",
-    random_state=30,
-    n_jobs=-1
+# %%
+model = CatBoostRegressor(
+    verbose=False,
+    random_seed=30,
 )
-model.fit(X=table, y=answers)
-answer = model.predict(X=test)
+model.fit(table, answers, cat_features=column_names)
+answer = model.predict(test)
 answer = numpy.expm1(answer)
 answer = numpy.clip(answer, 0.1, 140.7)
 prediction = pb.DataFrame({
@@ -37,5 +37,6 @@ prediction = pb.DataFrame({
     "hours_spent" : answer
 })
 prediction.to_csv("predictions.csv", index=False)
+print(prediction)
 
 
