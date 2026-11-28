@@ -2,12 +2,14 @@
 import pandas as pb
 import numpy
 from catboost import CatBoostRegressor
-
+from sklearn.model_selection import KFold
+from sklearn.metrics import root_mean_squared_log_error
 table = pb.read_csv("train.csv")
 test = pb.read_csv("test.csv")
 
 # %%
 answers = numpy.log1p(table["hours_spent"])
+raw_value = table["hours_spent"]
 project_ids = test["project_id"]
 
 table = table.drop(columns=["hours_spent", "hours_bucket", "log_hours", "project_id"])
@@ -24,12 +26,32 @@ for column_name in column_names:
 
 
 # %%
-model = CatBoostRegressor(
-    verbose=False,
-    random_seed=30,
+kf = KFold(
+    n_splits=5,
+    shuffle=True,
+    random_state=30
 )
-model.fit(table, answers, cat_features=column_names)
-answer = model.predict(test)
+local = numpy.zeros(len(table))
+answer = numpy.zeros(len(test))
+for train_idx, test_idx in kf.split(table):
+    model = CatBoostRegressor(
+        l2_leaf_reg=5.0,
+        random_state=30,
+        verbose=False
+    )
+    model.fit(
+        X=table.iloc[train_idx],
+        y=answers[train_idx],
+        cat_features=column_names,
+        eval_set=(table.iloc[test_idx], answers[test_idx]),
+        early_stopping_rounds=100
+
+    )
+    local[test_idx] = model.predict(table.iloc[test_idx])
+    answer += model.predict(test) / 5
+score = root_mean_squared_log_error(
+    raw_value, numpy.clip(numpy.expm1(local), 0.1, 140.7)
+)
 answer = numpy.expm1(answer)
 answer = numpy.clip(answer, 0.1, 140.7)
 prediction = pb.DataFrame({
@@ -37,6 +59,6 @@ prediction = pb.DataFrame({
     "hours_spent" : answer
 })
 prediction.to_csv("predictions.csv", index=False)
-print(prediction)
+
 
 
