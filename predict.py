@@ -8,6 +8,12 @@ table = pb.read_csv("train.csv")
 test = pb.read_csv("test.csv")
 
 # %%
+category = (pb.get_dummies(table["project_category"])).astype("float64")
+table = pb.concat([table, category], axis=1)
+category = (pb.get_dummies(test["project_category"])).astype("float64")
+test = pb.concat([test, category], axis=1)
+
+# %%
 answers = numpy.log1p(table["hours_spent"])
 raw_value = table["hours_spent"]
 project_ids = test["project_id"]
@@ -17,9 +23,15 @@ test = test.drop(columns="project_id")
 
 column_names = table.select_dtypes(include="string").columns.to_list()
 
+# %%
 for column_name in table.select_dtypes(include=["object", "bool"], exclude="str"):
     table[column_name] = table[column_name].astype("float64")
     test[column_name] = test[column_name].astype("float64")
+
+# %%
+
+
+
 for column_name in column_names:
     table[column_name] = table[column_name].fillna("Missing").astype("object")
     test[column_name] = test[column_name].fillna("Missing").astype("object")
@@ -60,5 +72,8 @@ prediction = pb.DataFrame({
 })
 prediction.to_csv("predictions.csv", index=False)
 
+
+# %%
+score
 
 
