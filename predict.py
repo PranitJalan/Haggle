@@ -6,11 +6,37 @@ from sklearn.model_selection import KFold
 from sklearn.metrics import root_mean_squared_log_error
 table = pb.read_csv("train.csv")
 test = pb.read_csv("test.csv")
+pb.set_option('display.max_columns', None)
 
 # %%
 category = (pb.get_dummies(table["project_category"])).astype("float64")
 table = pb.concat([table, category], axis=1)
 category = (pb.get_dummies(test["project_category"])).astype("float64")
+test = pb.concat([test, category], axis=1)
+table = table.drop(columns="other")
+test  = test.drop(columns="other")
+
+
+# %%
+category = (pb.get_dummies(table["commit_cadence"])).astype("float64")
+table = pb.concat([table, category], axis=1)
+category = (pb.get_dummies(test["commit_cadence"])).astype("float64")
+test = pb.concat([test, category], axis=1)
+
+# %%
+category = (pb.get_dummies(table["primary_language"])).astype("float64")
+table = pb.concat([table, category], axis=1)
+category = (pb.get_dummies(test["primary_language"])).astype("float64")
+test = pb.concat([test, category], axis=1)
+table = table.drop(columns="other")
+test = test.drop(columns="other")
+table = table.drop(columns="none")
+test = test.drop(columns="none")
+
+# %%
+category = (pb.get_dummies(table["framework"])).astype("float64")
+table = pb.concat([table, category], axis=1)
+category = (pb.get_dummies(test["framework"])).astype("float64")
 test = pb.concat([test, category], axis=1)
 
 # %%
@@ -36,6 +62,11 @@ for column_name in column_names:
     table[column_name] = table[column_name].fillna("Missing").astype("object")
     test[column_name] = test[column_name].fillna("Missing").astype("object")
 
+
+# %%
+
+test  = test.reindex(columns=table.columns, fill_value=0)
+table.head()
 
 # %%
 kf = KFold(
@@ -75,5 +106,6 @@ prediction.to_csv("predictions.csv", index=False)
 
 # %%
 score
+#table.columns
 
 
