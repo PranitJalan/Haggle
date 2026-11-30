@@ -8,11 +8,19 @@ table = pb.read_csv("train.csv")
 test = pb.read_csv("test.csv")
 pb.set_option('display.max_columns', None)
 
+
+answers = numpy.log1p(table["hours_spent"])
+raw_value = table["hours_spent"]
+project_ids = test["project_id"]
+
+table = table.drop(columns=["hours_spent", "hours_bucket", "log_hours", "project_id"])
+test = test.drop(columns="project_id")
 # %%
 category = (pb.get_dummies(table["project_category"])).astype("float64")
 table = pb.concat([table, category], axis=1)
 category = (pb.get_dummies(test["project_category"])).astype("float64")
 test = pb.concat([test, category], axis=1)
+test  = test.reindex(columns=table.columns, fill_value=0)
 table = table.drop(columns="other")
 test  = test.drop(columns="other")
 
@@ -28,6 +36,7 @@ category = (pb.get_dummies(table["primary_language"])).astype("float64")
 table = pb.concat([table, category], axis=1)
 category = (pb.get_dummies(test["primary_language"])).astype("float64")
 test = pb.concat([test, category], axis=1)
+test  = test.reindex(columns=table.columns, fill_value=0)
 table = table.drop(columns="other")
 test = test.drop(columns="other")
 table = table.drop(columns="none")
@@ -40,13 +49,8 @@ category = (pb.get_dummies(test["framework"])).astype("float64")
 test = pb.concat([test, category], axis=1)
 
 # %%
-answers = numpy.log1p(table["hours_spent"])
-raw_value = table["hours_spent"]
-project_ids = test["project_id"]
 
-table = table.drop(columns=["hours_spent", "hours_bucket", "log_hours", "project_id"])
-test = test.drop(columns="project_id")
-
+test  = test.reindex(columns=table.columns, fill_value=0)
 column_names = table.select_dtypes(include="string").columns.to_list()
 
 # %%
@@ -66,7 +70,6 @@ for column_name in column_names:
 # %%
 
 test  = test.reindex(columns=table.columns, fill_value=0)
-table.head()
 
 # %%
 kf = KFold(
