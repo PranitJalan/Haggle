@@ -83,7 +83,7 @@ for train_idx, test_idx in kf.split(table):
     model = CatBoostRegressor(
         l2_leaf_reg=5.0,
         random_state=30,
-        verbose=False
+        verbose=100
     )
     model.fit(
         X=table.iloc[train_idx],
