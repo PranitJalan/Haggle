@@ -130,8 +130,8 @@ for train_idx, test_idx in kf.split(table):
     answer_lgb += model.predict(test_lgb) / 5
 
 # %%
-train_predictions = numpy.column_stack([local, local_ridge, local_lgb])
-test_predictions = numpy.column_stack([answer, answer_ridge, answer_lgb])
+train_predictions = numpy.column_stack([local, local_lgb])
+test_predictions = numpy.column_stack([answer, answer_lgb])
 
 
 blend_local = numpy.zeros(len(table))
