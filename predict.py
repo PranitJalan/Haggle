@@ -138,7 +138,7 @@ blend_local = numpy.zeros(len(table))
 blend_answer = numpy.zeros(len(test))
 
 for train_idx, test_idx in kf.split(train_predictions):
-    blender = Ridge(alpha=50, positive=True, fit_intercept=False)
+    blender = Ridge(alpha=10, positive=True, fit_intercept=False)
     blender.fit(train_predictions[train_idx], answers.iloc[train_idx])
     
     blend_local[test_idx] = blender.predict(train_predictions[test_idx])
