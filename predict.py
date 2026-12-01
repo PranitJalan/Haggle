@@ -58,7 +58,6 @@ for column_name in table.select_dtypes(include=["object", "bool"], exclude="str"
     table[column_name] = table[column_name].astype("float64")
     test[column_name] = test[column_name].astype("float64")
 
-# %%
 
 
 
@@ -67,11 +66,8 @@ for column_name in column_names:
     test[column_name] = test[column_name].fillna("Missing").astype("object")
 
 
-# %%
-
 test  = test.reindex(columns=table.columns, fill_value=0)
 
-# %%
 kf = KFold(
     n_splits=5,
     shuffle=True,
