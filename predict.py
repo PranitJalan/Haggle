@@ -1,6 +1,7 @@
 # %%
 import pandas as pb
 import numpy
+from lightgbm import LGBMRegressor, early_stopping
 from catboost import CatBoostRegressor
 from sklearn.model_selection import KFold
 from sklearn.metrics import root_mean_squared_log_error
@@ -34,9 +35,16 @@ for column in table.columns:
 for column_name in table.select_dtypes(include=["object", "bool"], exclude="str"):
     table[column_name] = table[column_name].astype("float64")
     test[column_name] = test[column_name].astype("float64")
+
+
+table_lgb = table.copy()
+test_lgb = test.copy()
+
 for column_name in column_names:
     table[column_name] = table[column_name].fillna("Missing").astype("object")
     test[column_name] = test[column_name].fillna("Missing").astype("object")
+    table_lgb[column_name] = table_lgb[column_name].astype("category")
+    test_lgb[column_name] = test_lgb[column_name].astype(table_lgb[column_name].dtype)
 
 # %%
 kf = KFold(
@@ -51,6 +59,9 @@ answer = numpy.zeros(len(test))
 local_ridge = numpy.zeros(len(table))
 answer_ridge = numpy.zeros(len(test))
 
+local_lgb =  numpy.zeros(len(table))
+answer_lgb = numpy.zeros(len(test))
+
 # %%
 
 for train_idx, test_idx in kf.split(table):
@@ -58,7 +69,7 @@ for train_idx, test_idx in kf.split(table):
         iterations=2000,
         l2_leaf_reg=5.0,
         random_state=30,
-        verbose=200,
+        verbose=True,
         one_hot_max_size=10,
         learning_rate=0.03
     )
@@ -94,23 +105,48 @@ for train_idx, test_idx in kf.split(table):
     local_ridge[test_idx] = final_ridge.predict(table.iloc[test_idx])
     answer_ridge += final_ridge.predict(test) / 5
 
+    #lightgbm
+    model = LGBMRegressor(
+        n_estimators=2000,
+        learning_rate=0.03,
+        num_leaves=23,
+        min_child_samples=30,
+        subsample=0.8,
+        subsample_freq=1,
+        colsample_bytree=0.8,
+        reg_lambda=5.0,
+        random_state=30,
+        n_jobs=-1,
+        verbostity=-1
+    )
+    model.fit(
+        X=table_lgb.iloc[train_idx],
+        y=answers[train_idx],
+        eval_set=[(table_lgb.iloc[test_idx], answers[test_idx])],
+        callbacks=[early_stopping(stopping_rounds=100, verbose=True)]
+    )
+
+    local_lgb[test_idx] = model.predict(table_lgb.iloc[test_idx])
+    answer_lgb += model.predict(test_lgb) / 5
 
 # %%
-train_predictions = numpy.column_stack([local, local_ridge])
-test_predictions = numpy.column_stack([answer, answer_ridge])
+train_predictions = numpy.column_stack([local, local_ridge, local_lgb])
+test_predictions = numpy.column_stack([answer, answer_ridge, answer_lgb])
 
 
 blend_local = numpy.zeros(len(table))
 blend_answer = numpy.zeros(len(test))
 
 for train_idx, test_idx in kf.split(train_predictions):
-    blender = Ridge(alpha=0.1, positive=True)
+    blender = Ridge(alpha=50, positive=True, fit_intercept=False)
     blender.fit(train_predictions[train_idx], answers.iloc[train_idx])
     
     blend_local[test_idx] = blender.predict(train_predictions[test_idx])
     blend_answer += blender.predict(test_predictions) / 5
+    print(blender.coef_)
 
-
+score_lgb = root_mean_squared_log_error(
+    raw_value, numpy.clip(numpy.expm1(local_lgb), 0.1, 140.7))
 score_cat_boost = root_mean_squared_log_error(
     raw_value, numpy.clip(numpy.expm1(local), 0.1, 140.7))
 
@@ -128,3 +164,5 @@ prediction = pb.DataFrame({
     "hours_spent" : blend_answer
 })
 prediction.to_csv("predictions.csv", index=False)
+
+
