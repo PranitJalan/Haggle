@@ -4,10 +4,16 @@ import numpy
 from catboost import CatBoostRegressor
 from sklearn.model_selection import KFold
 from sklearn.metrics import root_mean_squared_log_error
-table = pb.read_csv("train.csv")
-test = pb.read_csv("test.csv")
+from sklearn.pipeline import Pipeline
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import Ridge
+from sklearn.preprocessing import StandardScaler, OneHotEncoder, FunctionTransformer
 pb.set_option('display.max_columns', None)
 
+# %%
+table = pb.read_csv("train.csv")
+test = pb.read_csv("test.csv")
 
 answers = numpy.log1p(table["hours_spent"])
 raw_value = table["hours_spent"]
@@ -15,71 +21,46 @@ project_ids = test["project_id"]
 
 table = table.drop(columns=["hours_spent", "hours_bucket", "log_hours", "project_id"])
 test = test.drop(columns="project_id")
-# %%
-category = (pb.get_dummies(table["project_category"])).astype("float64")
-table = pb.concat([table, category], axis=1)
-category = (pb.get_dummies(test["project_category"])).astype("float64")
-test = pb.concat([test, category], axis=1)
-test  = test.reindex(columns=table.columns, fill_value=0)
-table = table.drop(columns="other")
-test  = test.drop(columns="other")
 
 
 # %%
-category = (pb.get_dummies(table["commit_cadence"])).astype("float64")
-table = pb.concat([table, category], axis=1)
-category = (pb.get_dummies(test["commit_cadence"])).astype("float64")
-test = pb.concat([test, category], axis=1)
-
-# %%
-category = (pb.get_dummies(table["primary_language"])).astype("float64")
-table = pb.concat([table, category], axis=1)
-category = (pb.get_dummies(test["primary_language"])).astype("float64")
-test = pb.concat([test, category], axis=1)
-test  = test.reindex(columns=table.columns, fill_value=0)
-table = table.drop(columns="other")
-test = test.drop(columns="other")
-table = table.drop(columns="none")
-test = test.drop(columns="none")
-
-# %%
-category = (pb.get_dummies(table["framework"])).astype("float64")
-table = pb.concat([table, category], axis=1)
-category = (pb.get_dummies(test["framework"])).astype("float64")
-test = pb.concat([test, category], axis=1)
-
-# %%
-
-test  = test.reindex(columns=table.columns, fill_value=0)
 column_names = table.select_dtypes(include="string").columns.to_list()
+column_numbers = []
+for column in table.columns:
+    if column not in column_names:
+        column_numbers.append(column)
 
 # %%
 for column_name in table.select_dtypes(include=["object", "bool"], exclude="str"):
     table[column_name] = table[column_name].astype("float64")
     test[column_name] = test[column_name].astype("float64")
-
-
-
-
 for column_name in column_names:
     table[column_name] = table[column_name].fillna("Missing").astype("object")
     test[column_name] = test[column_name].fillna("Missing").astype("object")
 
-
-test  = test.reindex(columns=table.columns, fill_value=0)
-
+# %%
 kf = KFold(
     n_splits=5,
     shuffle=True,
     random_state=30
 )
+
 local = numpy.zeros(len(table))
 answer = numpy.zeros(len(test))
+
+local_ridge = numpy.zeros(len(table))
+answer_ridge = numpy.zeros(len(test))
+
+# %%
+
 for train_idx, test_idx in kf.split(table):
     model = CatBoostRegressor(
+        iterations=2000,
         l2_leaf_reg=5.0,
         random_state=30,
-        verbose=100
+        verbose=200,
+        one_hot_max_size=10,
+        learning_rate=0.03
     )
     model.fit(
         X=table.iloc[train_idx],
@@ -91,20 +72,59 @@ for train_idx, test_idx in kf.split(table):
     )
     local[test_idx] = model.predict(table.iloc[test_idx])
     answer += model.predict(test) / 5
-score = root_mean_squared_log_error(
-    raw_value, numpy.clip(numpy.expm1(local), 0.1, 140.7)
-)
-answer = numpy.expm1(answer)
-answer = numpy.clip(answer, 0.1, 140.7)
-prediction = pb.DataFrame({
-    "project_id": project_ids,
-    "hours_spent" : answer
-})
-prediction.to_csv("predictions.csv", index=False)
+
+
+    #ridge stuff
+    pipe_for_nums = Pipeline(steps=[
+    ("filler", SimpleImputer(strategy="median")),
+    ("logs", FunctionTransformer(numpy.log1p)),
+    ("scaling", StandardScaler()),
+    ])
+
+    two_columns = ColumnTransformer([
+        ("numbers", pipe_for_nums, column_numbers),
+        ("category", OneHotEncoder(handle_unknown="ignore"), column_names)
+    ]) 
+
+    final_ridge = Pipeline([
+        ("feature_enginnerring", two_columns),
+        ("the_ai", Ridge(alpha=50.0))
+    ])
+    final_ridge.fit(table.iloc[train_idx], answers[train_idx])
+    local_ridge[test_idx] = final_ridge.predict(table.iloc[test_idx])
+    answer_ridge += final_ridge.predict(test) / 5
 
 
 # %%
-score
-#table.columns
+train_predictions = numpy.column_stack([local, local_ridge])
+test_predictions = numpy.column_stack([answer, answer_ridge])
 
 
+blend_local = numpy.zeros(len(table))
+blend_answer = numpy.zeros(len(test))
+
+for train_idx, test_idx in kf.split(train_predictions):
+    blender = Ridge(alpha=0.1, positive=True)
+    blender.fit(train_predictions[train_idx], answers.iloc[train_idx])
+    
+    blend_local[test_idx] = blender.predict(train_predictions[test_idx])
+    blend_answer += blender.predict(test_predictions) / 5
+
+
+score_cat_boost = root_mean_squared_log_error(
+    raw_value, numpy.clip(numpy.expm1(local), 0.1, 140.7))
+
+score_ridge = root_mean_squared_log_error(
+    raw_value, numpy.clip(numpy.expm1(local_ridge), 0.1, 140.7))
+
+score = root_mean_squared_log_error(
+    raw_value, numpy.clip(numpy.expm1(blend_local), 0.1, 140.7))
+
+
+blend_answer = numpy.expm1(blend_answer)
+blend_answer = numpy.clip(blend_answer, 0.1, 140.7)
+prediction = pb.DataFrame({
+    "project_id": project_ids,
+    "hours_spent" : blend_answer
+})
+prediction.to_csv("predictions.csv", index=False)
