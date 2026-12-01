@@ -48,7 +48,7 @@ for column_name in column_names:
 
 # %%
 kf = KFold(
-    n_splits=5,
+    n_splits=10,
     shuffle=True,
     random_state=30
 )
