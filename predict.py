@@ -82,7 +82,7 @@ for train_idx, test_idx in kf.split(table):
 
     )
     local[test_idx] = model.predict(table.iloc[test_idx])
-    answer += model.predict(test) / 5
+    answer += model.predict(test) / 10
 
 
     #ridge stuff
@@ -103,7 +103,7 @@ for train_idx, test_idx in kf.split(table):
     ])
     final_ridge.fit(table.iloc[train_idx], answers[train_idx])
     local_ridge[test_idx] = final_ridge.predict(table.iloc[test_idx])
-    answer_ridge += final_ridge.predict(test) / 5
+    answer_ridge += final_ridge.predict(test) / 10
 
     #lightgbm
     model = LGBMRegressor(
@@ -127,7 +127,7 @@ for train_idx, test_idx in kf.split(table):
     )
 
     local_lgb[test_idx] = model.predict(table_lgb.iloc[test_idx])
-    answer_lgb += model.predict(test_lgb) / 5
+    answer_lgb += model.predict(test_lgb) / 10
 
 # %%
 train_predictions = numpy.column_stack([local, local_lgb, local_ridge])
