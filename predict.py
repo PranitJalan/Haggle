@@ -142,7 +142,7 @@ for train_idx, test_idx in kf.split(train_predictions):
     blender.fit(train_predictions[train_idx], answers.iloc[train_idx])
     
     blend_local[test_idx] = blender.predict(train_predictions[test_idx])
-    blend_answer += blender.predict(test_predictions) / 5
+    blend_answer += blender.predict(test_predictions) / 10
     print(blender.coef_)
 
 score_lgb = root_mean_squared_log_error(
