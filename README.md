@@ -1,6 +1,6 @@
 # Haggle
 ## Dependicies
-This model needs xgboost, lightgbm, catboost, sklearn numpy and pandas. Thats it
+This model needs lightgbm, catboost, sklearn numpy and pandas. Thats it
 
 ## How
 - Version 1 : This is going to be a short one, because the version 1 is a simple XGBRegressor, but I will improve on it, I used Jupyter Notebook to make my life much much easier.
